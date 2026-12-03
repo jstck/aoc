@@ -124,15 +124,5 @@ def part2_fast(grid: Grid) -> tuple[int, int]:
     return count_p1, count_p2//2
 
 if __name__ == "__main__":
-    input = readinput()
-
-    grid = Grid(input)
-
-    #p1 = part1(grid)
-    #print("Part 1:", p1)
-    #p2 = part2(grid)
-    #print("Part 2:", p2)
-
-    p1, p2 = part2_fast(grid)
-    print("Part 1:", p1)
-    print("Part 2:", p2)
+    # Slow version: run(part1, part2, parse=Grid)
+    run(both=part2_fast, parse=Grid)

@@ -1,4 +1,9 @@
+import argparse
+import inspect
+import io
+import shlex
 import sys
+import traceback
 
 def readinput(fp=sys.stdin) -> list[str]:
     #Input lines with surrounding whitespace removed. Use rstrip() if indentation matters.
@@ -28,3 +33,156 @@ def chunks(input: list[str]) -> list[list[str]]:
         chunky.append(chunk)
     return chunky
 
+
+# Running solutions, on real input or on examples with known answers.
+#
+# At the bottom of main.py:
+#   run(part1)                          When part 2 isn't written yet
+#   run(part1, part2)                   Parts take the input lines
+#   run(part1, part2, parse=Grid)       Parts take Grid(lines)
+#   run(both=solve)                     One function returning (p1, p2)
+#
+# Then:
+#   ./main.py < input                   Run on any input, as usual
+#   ./main.py -t                        Run everything in the "examples" file
+#   ./main.py -t 2 3                    Run only examples 2 and 3
+#   ./main.py -t full_5x5               Run the example with that id
+#   ./main.py -t full                   Run all with "full" somewhere in the id or name
+#
+# The examples file has all examples after each other, each with a header line:
+#   === p1=5 p2=6
+#   #.#.#
+#   .....
+#   === p2=40 steps=10 id=small name="Small one with a loop"
+#   ...
+# Leave out p1 or p2 to not run that part on that example. id and name are optional, and only
+# used for showing and selecting examples. Blank lines before and after an example are ignored.
+#
+# Anything else is passed on as an argument to the parts that have one with that name, here
+# part2(input, steps=10). Use the value for the real input as the default:
+# def part2(input, steps=1000).
+#
+# Use read= if whitespace matters, it is a function from a file object to a list of lines.
+
+def run(part1=None, part2=None, *, both=None, parse=None, read=readinput):
+    parser = argparse.ArgumentParser(description="Solves stdin, or runs examples with -t.")
+    parser.add_argument("-t", "--test", nargs="*", metavar="EXAMPLE",
+                        help="run the examples file (or just some, by number, id or part of the name)")
+    args = parser.parse_args()
+
+    # Each solver is a function, and the parts it gives answers for
+    if both is not None:
+        solvers = [(both, ["p1", "p2"])]
+    else:
+        solvers = [(f, [p]) for f, p in [(part1, "p1"), (part2, "p2")] if f is not None]
+
+    def solve(func, parts, text, params={}) -> dict:
+        # Read and parse every time, so one part can't mess up the data for the next
+        data = read(io.StringIO(text))
+        if parse is not None:
+            data = parse(data)
+        result = func(data, **params)
+        return dict(zip(parts, result if func is both else [result]))
+
+    if args.test is None:
+        text = sys.stdin.read()
+        for func, parts in solvers:
+            for part, answer in solve(func, parts, text).items():
+                print(f"Part {part[1]}: {answer}")
+        return
+
+    with open("examples") as fp:
+        examples = _readexamples(fp)
+
+    selected = set(range(1, len(examples)+1))
+    if args.test:
+        selected = set()
+        for word in args.test:
+            found = _findexamples(examples, word)
+            if not found:
+                sys.exit(f"No example matches {word} (there are {len(examples)})")
+            selected |= found
+
+    ok = failed = 0
+    for n, (header, text) in enumerate(examples, 1):
+        if n not in selected:
+            continue
+
+        expected = {k: v for k, v in header.items() if k in ("p1", "p2")}
+        extra = {k: v for k, v in header.items() if k not in ("p1", "p2", "id", "name")}
+
+        # Catch misspelled parameters, they would otherwise just be ignored. Can't tell if a part
+        # is missing, it could be for that one.
+        known = {name for func, _ in solvers for name in inspect.signature(func).parameters}
+        if (both or (part1 and part2)) and extra.keys() - known:
+            sys.exit(f"Example {n}: no part takes {', '.join(sorted(extra.keys() - known))}")
+
+        tags = ", ".join(header[k] for k in ("id", "name") if k in header)
+        title = f"Example {n} ({tags})" if tags else f"Example {n}"
+
+        for func, parts in solvers:
+            wanted = [p for p in parts if p in expected]
+            if not wanted:
+                continue
+
+            names = inspect.signature(func).parameters
+            params = {k: _intify(v) for k, v in extra.items() if k in names}
+            try:
+                answers = solve(func, parts, text, params)
+            except Exception:
+                # Keep going, to see if the other examples still work
+                traceback.print_exc()
+                answers = None
+
+            for p in wanted:
+                label = f"{title}  part {p[1]}:"
+                if answers is None:
+                    print(label, f"CRASH, expected {expected[p]}")
+                    failed += 1
+                elif str(answers[p]) != expected[p]:
+                    print(label, f"FAIL, got {answers[p]}, expected {expected[p]}")
+                    failed += 1
+                else:
+                    print(label, f"OK ({expected[p]})")
+                    ok += 1
+
+    print(f"{ok} OK, {failed} failed")
+    if failed:
+        sys.exit(1)
+
+# Numbers of the examples matching a word from the command line: an exact id, an example number,
+# or else any that have it somewhere in the id or name.
+def _findexamples(examples, word: str) -> set[int]:
+    headers = [(n, header) for n, (header, _) in enumerate(examples, 1)]
+
+    found = {n for n, header in headers if header.get("id") == word}
+    if not found and word.isdecimal():
+        found = {int(word)} & {n for n, _ in headers}
+    elif not found:
+        found = {n for n, header in headers
+                 if any(word.lower() in header.get(k, "").lower() for k in ("id", "name"))}
+    return found
+
+def _intify(value: str) -> int|str:
+    try:
+        return int(value)
+    except ValueError:
+        return value
+
+# List of (header, text), where header is a dict of the key=value pairs
+def _readexamples(fp) -> list[tuple[dict[str,str], str]]:
+    examples = []
+    for line in fp:
+        if line.startswith("==="):
+            header = {}
+            for word in shlex.split(line[3:]):
+                key, eq, value = word.partition("=")
+                if not eq:
+                    sys.exit(f"Bad example header (want key=value): {line.strip()}")
+                header[key] = value
+            examples.append((header, []))
+        elif examples:
+            examples[-1][1].append(line)
+        elif line.strip():
+            sys.exit("The examples file must start with a === header")
+    return [(header, "".join(lines).strip("\n") + "\n") for header, lines in examples]

@@ -28,10 +28,4 @@ def part2(input: list[str]):
 
 
 if __name__ == "__main__":
-    input = readinput()
-
-    #p1 = part1(input)
-    #print("Part 1:", p1)
-
-    #p2 = part2(input)
-    #print("Part 2:", p2)
+    run(part1) # Add part2 here when it's time for it
