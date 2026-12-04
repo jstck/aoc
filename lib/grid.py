@@ -3,8 +3,6 @@ from __future__ import annotations
 from typing import TypeVar, Generic, Iterable, overload
 from collections.abc import Iterator
 import itertools
-#from "./sparsegrid" import SparseGrid
-
 
 T = TypeVar("T")
 
