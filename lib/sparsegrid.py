@@ -2,15 +2,59 @@ from __future__ import annotations
 
 from typing import TypeVar, Generic, Iterable, Optional
 from collections.abc import Iterator
-from collections import defaultdict
 
 
 T = TypeVar("T")
 
 class SparseGrid(Generic[T]):
+    """
+    Grid that only stores the positions that have something in them. Good when the grid is huge
+    and mostly empty, has negative coordinates, or grows as you go.
+
+    >>> s = SparseGrid([((0,0), "S"), ((1,0), "#"), ((-1000,5), "E")])
+    >>> s[0,1] = "."
+    >>> len(s)
+    4
+
+    Anything not in there is None, and looking at it doesn't add it:
+
+    >>> s[-1000,5]
+    'E'
+    >>> print(s[7,7])
+    None
+    >>> (7,7) in s
+    False
+
+    From a map, skipping the empty parts:
+
+    >>> lines = ["#..",
+    ...          "..#"]
+    >>> trees = SparseGrid(((x,y), c) for y,line in enumerate(lines)
+    ...                               for x,c in enumerate(line) if c != ".")
+    >>> list(trees.keys())
+    [(0, 0), (2, 1)]
+
+    Looping gives both position and value (unlike Grid, which only gives the position):
+
+    >>> [pos for pos,value in s if value in "SE"]
+    [(0, 0), (-1000, 5)]
+
+    neighbours gives the ones that exist, as (pos,value). neighbourPos gives all positions
+    around, for when you want to add new ones:
+
+    >>> list(s.neighbours((0,0)))
+    [((1, 0), '#'), ((0, 1), '.')]
+    >>> [pos for pos in s.neighbourPos((0,0)) if pos not in s]
+    [(-1, 0), (0, -1)]
+
+    The area in use, as (xmin, xmax, ymin, ymax):
+
+    >>> s.boundingbox()
+    (-1000, 1, 0, 5)
+    """
 
     def __init__(self, data: Iterable[tuple[tuple[int,int],T]]):
-        self.data: dict[tuple[int,int],T] = defaultdict(None)
+        self.data: dict[tuple[int,int],T] = {}
         for pos,val in data:
             self.data[pos] = val
 
@@ -18,7 +62,7 @@ class SparseGrid(Generic[T]):
         self.data[pos] = val
 
     def __getitem__(self, pos: tuple[int,int]) -> Optional[T]:
-        return self.data[pos]
+        return self.data.get(pos)
 
     def __iter__(self) -> Iterator[tuple[tuple[int,int],T]]:
         return iter(self.data.items())
@@ -71,7 +115,7 @@ class SparseGrid(Generic[T]):
         return SparseGrid([(func(pos), val) for pos,val in self.data.items()])
     
     def offset(self, dx: int, dy: int) -> SparseGrid[T]:
-        return self.map( lambda x,y: (x+dx, y+dy))
+        return self.mapPos(lambda pos: (pos[0]+dx, pos[1]+dy))
 
     #Return all possible moves from a certain position    
     @classmethod

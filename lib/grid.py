@@ -9,7 +9,57 @@ import itertools
 T = TypeVar("T")
 
 class Grid(Generic[T]):
-    
+    """
+    Dense 2D grid. Positions are (x,y), with (0,0) at the top left and y going down.
+
+    Takes any rows of things, such as the lines from readinput():
+
+    >>> g = Grid(["S.#",
+    ...           "..#",
+    ...           "#.E"])
+    >>> g.size_x, g.size_y
+    (3, 3)
+    >>> g[2,0]
+    '#'
+    >>> g[1,1] = "O"
+    >>> print(g)
+    S.#
+    .O#
+    #.E
+
+    Finding things. Looping over the grid itself gives positions, in reading order:
+
+    >>> start = next(g.findvalue("S"))
+    >>> start
+    (0, 0)
+    >>> [pos for pos in g if g[pos] in "SE"]
+    [(0, 0), (2, 2)]
+    >>> [(x,y) for x,y,value in g.enumerate() if value in "SE"]
+    [(0, 0), (2, 2)]
+
+    Neighbours come with their values, and never from outside the grid. These (and inbounds)
+    take either a position or separate x, y:
+
+    >>> list(g.neighbours(start))
+    [(1, 0, '.'), (0, 1, '.')]
+    >>> [(x,y) for x,y,value in g.neighboursDiag(2, 2) if value != "#"]
+    [(1, 1), (1, 2)]
+    >>> g.inbounds(3, 0)
+    False
+
+    Rows and columns:
+
+    >>> "".join(g.row(0)), "".join(g.col(2))
+    ('S.#', '##E')
+
+    Converting, rotating and so on gives a new grid:
+
+    >>> numbers = Grid(["12", "34"]).map(int)
+    >>> print(numbers.rotateCW().toString(" "))
+    3 1
+    4 2
+    """
+
     def __init__(self, data: Iterable[Iterable[T]]):
         self.data: list[list[T]] = []
         self.size_x: int = 0
@@ -52,12 +102,14 @@ class Grid(Generic[T]):
 
     
     #Verify that a coordinate is in bounds
+    #(The overloads are only for the type checker. Each needs its own @overload and different
+    #arguments, and the real function comes last. The / means the arguments can't be given by name.)
     @overload
-    def inbounds(self, x: int, y: int) -> bool:
+    def inbounds(self, x: int, y: int, /) -> bool:
         ...
 
     @overload
-    def inbounds(self, x: int, y: int) -> bool:
+    def inbounds(self, pos: tuple[int,int], /) -> bool:
         ...
 
     def inbounds(self, *args) -> bool:
@@ -144,7 +196,10 @@ class Grid(Generic[T]):
         #Tuple of all rows as tuples. Assumes T is hashable.
         return hash(tuple(tuple(row) for row in self.data))
 
-    def __eq__(self, other: Grid[T]) -> bool:
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Grid):
+            return NotImplemented
+
         if self.size_x != other.size_x or self.size_y != other.size_y:
             return False
         
@@ -171,11 +226,12 @@ class Grid(Generic[T]):
         return Grid(self.data + other.data)
     
     @overload
-    def neighbours(self, x: int, y: int) -> Iterator[tuple[int,int,T]]:
+    def neighbours(self, x: int, y: int, /) -> Iterator[tuple[int,int,T]]:
         ...
-    def neighbours(self, pos: tuple[int,int]) -> Iterator[tuple[int,int,T]]:
+
+    @overload
+    def neighbours(self, pos: tuple[int,int], /) -> Iterator[tuple[int,int,T]]:
         ...
-    
 
     def neighbours(self, *args) -> Iterator[tuple[int,int,T]]:
         (x,y) = self._figureOutArguments(*args)
@@ -186,11 +242,11 @@ class Grid(Generic[T]):
             yield (x1,y1,self[x1,y1])
 
     @overload
-    def neighboursDiag(self, x: int, y: int) -> Iterator[tuple[int,int,T]]:
+    def neighboursDiag(self, x: int, y: int, /) -> Iterator[tuple[int,int,T]]:
         ...
 
     @overload
-    def neighboursDiag(self, p: tuple[int,int]) -> Iterator[tuple[int,int,T]]:
+    def neighboursDiag(self, pos: tuple[int,int], /) -> Iterator[tuple[int,int,T]]:
         ...
     
     def neighboursDiag(self, *args) -> Iterator[tuple[int,int,T]]:
@@ -211,25 +267,3 @@ class Grid(Generic[T]):
     def findvalue(self, value: T) -> Iterator[tuple[int,int]]:
         for x,y,val in self.enumerate():
             if val==value: yield (x,y)
-
-
-        
-
-
-if __name__ == "__main__":
-    griddle = [ [1, 2, 3], [4, 5, 6], [7, 8, 9]]
-    #griddle = [ "abc", "def", "ghi", "jkl" ]
-    g = Grid(griddle)
-
-    f = g.copy()
-
-    f[1,1] = 99
-
-    print(g==f)
-
-    print(g.header())
-    print(g)
-    print()
-    print(f.header())
-    print(f.toString(", "))
-
