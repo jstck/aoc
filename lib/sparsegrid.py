@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TypeVar, Generic, Iterable, Optional
 from collections.abc import Iterator
+from lib.grid import Grid
 
 
 T = TypeVar("T")
@@ -53,8 +54,10 @@ class SparseGrid(Generic[T]):
     (-1000, 1, 0, 5)
     """
 
+    data: dict[tuple[int,int],T]
+
     def __init__(self, data: Iterable[tuple[tuple[int,int],T]]):
-        self.data: dict[tuple[int,int],T] = {}
+        self.data = {}
         for pos,val in data:
             self.data[pos] = val
 
@@ -97,6 +100,20 @@ class SparseGrid(Generic[T]):
             ymax = max(ymax,y)
 
         return (xmin, xmax, ymin, ymax)
+
+    # Return the first position that matches a value
+    def findValue(self, value: T) -> Optional[tuple[int,int]]:
+        for pos,val in self.data.items():
+            if value==val:
+                return pos
+    
+        return None
+
+    # Return all positions that match a value
+    def findValues(self, value: T) -> Iterable[tuple[int,int]]:
+        for pos,val in self.data.items():
+            if value==val:
+                yield pos    
     
     #Filter on value
     def filter(self, func) -> SparseGrid[T]:
@@ -147,3 +164,18 @@ class SparseGrid(Generic[T]):
     def neighboursHex(self, pos: tuple[int,int]) -> Iterator[tuple[tuple[int,int],T]]:
         for pos2 in self.neighboursHexPos(pos):
             if pos2 in self.data: yield (pos2,self.data[pos2])
+
+    def toGrid(self, default: T) -> Grid[T]:
+        #Make a bounding box grid data structure
+
+        (x0,x1,y0,y1) = self.boundingbox()
+
+        size_x = x1-x0+1
+        size_y = y1-y0+1
+
+        gridData = [[default for _ in range(size_x)] for _ in range(size_y)]
+
+        for (x,y), val in self.data.items():
+            gridData[y][x] = val
+
+        return Grid(gridData)
